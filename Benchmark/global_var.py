@@ -1,4 +1,4 @@
-EXP_ID = 6
+EXP_ID = 12
 LOG_NAME = f'res_{EXP_ID}'
 GPU_ID = f"{EXP_ID%4}" # window 2 - peg 3
 
@@ -49,7 +49,7 @@ PROP_SIZE = 7 # the tendon actuations; the object position of the GraspEnv obser
 
 
 N_ROUNDS = 1000 # starts with INIT_GATHER interacitons, then add 500 each round, N_rounds=(total_interactions-INIT_GATHER*2)/1000
-PPO_STEPS = 20000
-DREAM_LEN = SEQ_LEN - INIT_LEN
-PPO_LR = 0.0003
+PPO_STEPS = 40000
+DREAM_LEN = SEQ_LEN
+PPO_LR = 0.0002
 INIT_GATHER = 5000
