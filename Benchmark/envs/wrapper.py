@@ -12,7 +12,9 @@ import os
 import sys
 sys.path.insert(1, os.path.join(sys.path[0], '../'))
 
-from gym_tasks.grasp_env import GraspEnv  # eleanor-sim, installed with `pip install -e "<eleanor-sim>[gym]"`
+from dataclasses import replace
+from gym_tasks.grasp_env import GraspEnv, CONFIG  # eleanor-sim, installed with `pip install -e "<eleanor-sim>[gym]"`
+from eleanor_sim.config import SimConfig, load_config
 
 from vae.vqVae import VQVAE
 from dynamics.lstm import LSTMQuantized
@@ -20,6 +22,20 @@ from helpers.model_loader import load_vq_vae, load_lstm_quantized
 from helpers.general import best_device
 from helpers.data import get_data_path
 from global_var import *
+
+def physics_config(factors:dict|None) -> SimConfig|None:
+	'''
+	The robot configuration of GraspEnv (steady_speed.yaml) with each "<section>.<field>" of `factors` multiplied
+	by its factor, e.g. {"rod.youngs_modulus": 1.2}. None (or {}) -> None, the yaml as it is.
+	'''
+	if not factors:
+		return None
+	cfg = load_config(CONFIG)
+	changes = {}
+	for key, factor in factors.items():
+		section, name = key.split('.')
+		changes.setdefault(section, {})[name] = getattr(getattr(cfg, section), name) * factor
+	return replace(cfg, **{section: replace(getattr(cfg, section), **fields) for section, fields in changes.items()})
 
 class GraspWrapEnv(gym.Env):
 	"""
@@ -45,7 +61,7 @@ class GraspWrapEnv(gym.Env):
 
 		self.env = GraspEnv(render_mode='rgb_array', camera=CURRENT_ENV['camera'],
 				yaw_range=CURRENT_ENV['yaw_range'], randomize_defects=CURRENT_ENV['randomize_defects'],
-				image_size=CURRENT_ENV['render_size'])
+				image_size=CURRENT_ENV['render_size'], cfg=physics_config(CURRENT_ENV.get('physics')))
 		self.ep_len = GraspEnv.T
 		self.mu = vq.quantizer.embedding.weight.data.mean()
 		self.std = vq.quantizer.embedding.weight.data.std()

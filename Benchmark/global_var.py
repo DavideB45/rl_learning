@@ -1,3 +1,4 @@
+import numpy as np
 EXP_ID = 6
 LOG_NAME = f'res_{EXP_ID}'
 GPU_ID = f"{EXP_ID%4}" # window 2 - peg 3
@@ -18,6 +19,17 @@ GRASP = {
 	"camera": "close", # a view of eleanor_sim/configs/cameras.yaml: front, close, side, three_quarter
 	"yaw_range": (-30.0, 30.0), # start pose turn [deg], the default training setup of the eleanor-sim notes
 	"randomize_defects": False,
+	"physics": None, # factors on the fields of eleanor-sim's steady_speed.yaml, None = the yaml as it is (see GRASP_S2S)
+}
+
+# Sim-to-sim (policy/sim2sim_loop.py): fine-tune models trained on GRASP in a target sim with other physics.
+# The target has its own data and models (data/grasp-s2s/), the source checkpoints are copied, never overwritten.
+GRASP_S2S = {
+	**GRASP,
+	"img_dir": "data/grasp-s2s/" + IMG_DIR,
+	"models": "data/grasp-s2s/" + MODELS_DIR + f"{EXP_ID}/",
+	# "<section>.<field>" of steady_speed.yaml -> factor. Stiffer and more damped: the trunk is slower and harder to bend
+	"physics": {"rod.youngs_modulus": 1.2, "dynamics.damping_settle": 1.2},
 }
 
 CURRENT_ENV = GRASP
@@ -53,3 +65,17 @@ PPO_STEPS = 20000
 DREAM_LEN = SEQ_LEN - INIT_LEN
 PPO_LR = 0.0003
 INIT_GATHER = 5000
+
+# Sim-to-sim fine-tuning (policy/sim2sim_loop.py); episode counts are target-env episodes (15 steps each)
+S2S_SOURCE_MODELS = GRASP_DATA_DIR + MODELS_DIR + "12/" # checkpoints trained in the source sim (GRASP)
+S2S_SOURCE_AGENT = "agent12" # file name of the PPO agent there, without .zip (e.g. "agent_best12")
+S2S_EVAL_EP = 20 # evaluation episodes: before any fine-tuning, then every S2S_EVAL_EVERY rounds (validation set)
+S2S_EVAL_EVERY = 10
+S2S_INIT_EP = 10 # episodes gathered with the source policy before the first round (training set)
+S2S_ROUND_EP = 5 # episodes gathered each round
+S2S_ROUNDS = 100
+S2S_VQ_EPOCS = 1 # per round
+S2S_LSTM_EPOCS = 1 # per round
+S2S_VQ_LR = VQ_LR / np.log(N_ROUNDS*5 + 4) # where the decay of learning_loop.py ended, i.e. the source's last lr
+S2S_PPO_N_STEPS = 100 # rollout per dream env (50 envs -> 5000 steps per update), learning_loop.py uses 500
+S2S_PPO_STEPS = 5000 # per round: one PPO update

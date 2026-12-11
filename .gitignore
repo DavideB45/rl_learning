@@ -16,6 +16,8 @@ Benchmark/*.json
 Benchmark/*.md
 Benchmark/images
 Benchmark/tmp
+Benchmark/MUJOCO_LOG.TXT
+Benchmark/.claude/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
