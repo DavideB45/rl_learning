@@ -80,7 +80,7 @@ def main():
 		
 		dream_env = MetaDreamEnv(vq, lstm, vl_seq, init_len=INIT_LEN, ep_len=DREAM_LEN, num_envs=50) #ep_len=SEQ_LEN - INIT_LEN
 		agent_training_time -= time.time()
-		if round % 500 == 3:
+		if round % 500 == 5:
 			if rolling_success < 0.1:
 				agent = None
 				best_success_rate = -1.0
@@ -88,7 +88,7 @@ def main():
 		agent_training_time += time.time()
 
 		collecting_time -= time.time()
-		generate_data(vq, lstm, n_sample=500, policy=agent, training_set=True, round=EXP_ID)
+		generate_data(vq, lstm, n_sample=510, policy=agent, training_set=True, round=EXP_ID)
 		if round % 10 == 0:
 			rew, succ = evaluate_gathering(vq, lstm, n_sample=15*10, policy=agent, training_set=False, round=EXP_ID)
 			current_success = sum(succ) / len(succ)

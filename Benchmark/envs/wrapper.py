@@ -192,7 +192,7 @@ def _gather(vq:VQVAE, lstm:LSTMQuantized, policy:BaseAlgorithm, n_sample:int, tr
 			else:
 				if step % 10 == 0: # SB3 does not do this automatically since we are evaluating the model
 					policy.policy.reset_noise()
-				action, _ = policy.predict(obs, deterministic=False)
+				action, _ = policy.predict(obs, deterministic=not training_set)
 			obs, rew, ter, trunc, info = env.step(action)
 			if info.get('diverged', False):
 				diverged = True

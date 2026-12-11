@@ -72,15 +72,12 @@ class MetaDreamEnv(VecEnv):
 			print("[WARNING] I haven't implemented seed it's always random")
 		init_data_list = [self.data.dataset[np.random.randint(len(self.data.dataset))] for _ in range(self.num_envs)]
 		with torch.no_grad():
-			latents = torch.stack([init_data['latent'][:self.i_len, :] for init_data in init_data_list]).to(self.vq.device)
-			actions = torch.stack([init_data['action'][:self.i_len, :] for init_data in init_data_list]).to(self.vq.device)
-			props = torch.stack([init_data['proprioception'][:self.i_len, :] for init_data in init_data_list]).to(self.vq.device)
-			_, pred, prop, _, h = self.dyn.forward(latents, actions, props, None)
-			self.hidden_state = h
-			hidden_flat = self.hidden_state[0].reshape(self.num_envs, -1)
-			self.current_latent = pred[:, -1, :, :, :]
+			# start like GraspWrapEnv.reset: code of the first real frame, zero hidden state, initial actuations
+			self.current_latent = torch.stack([d['latent'][0] for d in init_data_list]).to(self.vq.device)
+			self.current_prop = torch.stack([d['proprioception'][0] for d in init_data_list]).to(self.vq.device)
+			self.hidden_state = None # LSTMQuantized.forward starts from zeros
+			hidden_flat = torch.zeros(self.num_envs, self.dyn.hidden_dim, device=self.vq.device)
 			latent_flat = (self.current_latent.reshape(self.num_envs, -1)-self.mu)/self.std
-			self.current_prop = prop[:, -1, :]
 			representation = torch.cat([latent_flat, hidden_flat, self.current_prop.reshape(self.num_envs, -1)], dim=-1)
 		self.step_count = 0
 		return representation.cpu().numpy()
@@ -107,6 +104,8 @@ class MetaDreamEnv(VecEnv):
 			prop_input = self.current_prop.unsqueeze(1).to(self.vq.device)
 			_, pred, prop, rew, h = self.dyn.forward(latent_input, action_tensor, prop_input, self.hidden_state)
 			self.hidden_state = h
+			self.current_latent = pred[:, -1, :, :, :]
+			self.current_prop = prop[:, -1, :]
 			hidden_flat = self.hidden_state[0].reshape(self.num_envs, -1)
 			latent_flat = (self.current_latent.reshape(self.num_envs, -1)-self.mu)/self.std
 			if not torch.isfinite(latent_flat).all():
@@ -117,19 +116,21 @@ class MetaDreamEnv(VecEnv):
 				print("LATENT NORMALIZED")
 				print(hidden_flat.abs().max())
 				raise RuntimeError()
-			self.current_latent = pred[:, -1, :, :, :]
-			self.current_prop = prop[:, -1, :]
 			representation = torch.cat([latent_flat, hidden_flat, self.current_prop.reshape(self.num_envs, -1)], dim=-1)
 
 			self.step_count += 1
-			terminateds = np.array([self.step_count >= self.max_len] * self.num_envs, dtype=bool)
-			infos = [
-				{'terminal_observation': representation[i].squeeze().cpu().numpy()} for i in range(self.num_envs)
-			]
+			ended = self.step_count >= self.max_len # time limit only: the world model never ends an episode
+			dones = np.array([ended] * self.num_envs, dtype=bool)
+			if ended:
+				# SB3 bootstraps the value of terminal_observation only when TimeLimit.truncated is True
+				obs_np = representation.cpu().numpy()
+				infos = [{'terminal_observation': obs_np[i], 'TimeLimit.truncated': False} for i in range(self.num_envs)]
+			else:
+				infos = [{} for _ in range(self.num_envs)]
 		return (
-			representation.cpu().numpy() if not terminateds.any() else self.reset(), # based on world model
+			representation.cpu().numpy() if not ended else self.reset(), # based on world model
 			np.array(rew.flatten().cpu()), # from world model
-			terminateds, # For now only based on step count
+			dones,
 			infos
 		)
 	
